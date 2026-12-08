@@ -40,8 +40,8 @@ export function readLocalReports(): LocalReport[] {
   let value: unknown
   try {
     value = JSON.parse(stored)
-  } catch (error) {
-    throw new Error('Saved demo reports are unreadable. Clear this browser’s TraceBack demo data and try again.', { cause: error })
+  } catch {
+    throw new Error('Saved demo reports are unreadable. Clear this browser’s TraceBack demo data and try again.')
   }
   if (!Array.isArray(value) || !value.every(isLocalReport)) {
     throw new Error('Saved demo reports have an invalid format. Clear this browser’s TraceBack demo data and try again.')

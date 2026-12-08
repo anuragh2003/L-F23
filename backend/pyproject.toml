@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "traceback-backend"
+version = "0.1.0"
+description = "Mock-first API for TraceBack campus Lost & Found"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.34,<1",
+  "pydantic-settings>=2.7,<3",
+  "python-dotenv>=1.0,<2",
+  "email-validator>=2.2,<3",
+  "python-multipart>=0.0.20,<1",
+  "Pillow>=11,<13",
+]
+
+[project.optional-dependencies]
+test = ["httpx>=0.28,<1", "pytest>=8.3,<9", "pytest-cov>=6,<8"]
+google = [
+  "firebase-admin>=6.6,<8",
+  "google-adk>=1.15,<2",
+  "google-cloud-firestore>=2.19,<3",
+  "google-cloud-storage>=2.19,<4",
+  "google-genai>=1.0,<2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]

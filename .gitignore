@@ -9,6 +9,14 @@ vite.config.*.timestamp-*
 *-debug.log*
 logs/
 *.log
+/backend/data/
+/backend/.venv/
+/backend/.pytest_cache/
+/backend/.coverage
+/backend/htmlcov/
+/backend/**/__pycache__/
+/backend/*.egg-info/
+/frontend/.vercel/
 .claude-replay.*
 .tmp-*
 /.figma/design-context/

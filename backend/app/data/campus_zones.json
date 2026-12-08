@@ -1,0 +1,33 @@
+{
+  "Library": {
+    "Student Union": 4,
+    "Science Block": 7,
+    "Cafeteria": 8
+  },
+  "Student Union": {
+    "Library": 4,
+    "Cafeteria": 3,
+    "Bus Stop": 5,
+    "Gym": 7
+  },
+  "Cafeteria": {
+    "Student Union": 3,
+    "Science Block": 6,
+    "Bus Stop": 8
+  },
+  "Science Block": {
+    "Library": 7,
+    "Cafeteria": 6,
+    "Gym": 5
+  },
+  "Bus Stop": {
+    "Student Union": 5,
+    "Cafeteria": 8,
+    "Gym": 10
+  },
+  "Gym": {
+    "Student Union": 7,
+    "Science Block": 5,
+    "Bus Stop": 10
+  }
+}
