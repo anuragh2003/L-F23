@@ -1,0 +1,10 @@
+{
+  "description": "Helps campus and event communities report lost or found items, verify matches, and arrange safe pickups with clear case tracking.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
