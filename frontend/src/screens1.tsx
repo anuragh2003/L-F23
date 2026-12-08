@@ -1,15 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { useParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, Bell, Camera, Clock, FileText, Handshake, Home, ImagePlus, ListChecks, MapPin, MessageCircleQuestion, Mic, PlusCircle,
   QrCode, Search, ShieldCheck, Sparkles, User, Backpack, Briefcase, Smartphone, Wallet, KeyRound, Shirt, Headphones, Lock, Pencil, Navigation, Palette, Tag, X, Plus, ChevronDown, Wand2, Package, Building2, Radio, Check,
 } from 'lucide-react'
 import { Badge, Blobs, Btn, Card, CampusMap, Chip, EmptyCard, Field, ItemArt, Logo, Ring, Skel, Stepper, cx, useCount, zones, type Go, type Kind } from './ui'
+import { useAuth } from './app/AuthProvider'
+import { createLocalReport, getLocalReport, latestLocalReport, localMatches } from './app/mockStore'
 
 /* ---------- Shell: mobile bottom nav / desktop top nav ---------- */
 const navItems = [['home', 'Home', Home], ['lost', 'Report', PlusCircle], ['cases', 'My cases', ListChecks], ['auth', 'Account', User]] as const
 export function Shell({ d, tab, children, go }: { d: boolean; tab?: string; children: ReactNode; go?: Go }) {
   return (
-    <div className="flex min-h-[832px] flex-col">
+    <div className="flex min-h-screen flex-col bg-bg text-ink">
       <header className={cx('z-10 flex items-center justify-between border-b border-line bg-surface/80 backdrop-blur', d ? 'px-10 py-4' : 'px-5 py-3')}>
         <button onClick={() => go?.('home')} aria-label="TraceBack home" className="cursor-pointer"><Logo /></button>
         {d && (
@@ -21,7 +24,7 @@ export function Shell({ d, tab, children, go }: { d: boolean; tab?: string; chil
         )}
         <button aria-label="Notifications, 2 new" className="relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-ink hover:bg-soft"><Bell size={24} /><span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-amber ring-2 ring-surface" /></button>
       </header>
-      <main className="flex-1">{children}</main>
+      <main id="main-content" className="flex-1">{children}</main>
       {!d && (
         <nav aria-label="Main" className="sticky bottom-0 grid grid-cols-4 border-t border-line bg-surface/90 px-2 pb-3 pt-1.5 backdrop-blur">
           {navItems.map(([k, l, I]) => (
@@ -147,6 +150,7 @@ export function Dropzone({ d, drag }: { d: boolean; drag?: boolean }) {
 const stepsLost = ['Describe it', 'Where and when', 'Extra details', 'Review and submit']
 export function ReportFlow({ d, kind = 'lost', step0 = 0, go, holdAt }: { d: boolean; kind?: 'lost' | 'found'; step0?: number; go?: Go; holdAt?: string }) {
   const lost = kind === 'lost'
+  const { user } = useAuth()
   const [step, setStep] = useState(step0)
   const [text, setText] = useState(lost ? 'Navy blue backpack with a yellow keyring' : 'Navy backpack, found under a table')
   const [cat, setCat] = useState('Bags')
@@ -157,10 +161,30 @@ export function ReportFlow({ d, kind = 'lost', step0 = 0, go, holdAt }: { d: boo
   const [tags, setTags] = useState(['navy blue', 'zip pockets', 'yellow keyring', 'laptop sleeve'])
   const [colour, setColour] = useState('Navy')
   const [hold, setHold] = useState(holdAt ?? 'With me')
+  const [reportError, setReportError] = useState('')
   const [dragging] = useState(false)
   const title = [lost ? 'What did you lose?' : 'What did you find?', lost ? 'Where and when did it go missing?' : 'Where and when did you find it?', lost ? 'A few extra details' : 'A few details, and where it is now', 'Check and send'][step]
   const sub = [lost ? 'Words, a photo or your voice, whatever is easiest.' : 'A quick photo and a few words is plenty.', 'A best guess is fine.', 'Tiny details help us tell similar items apart.', 'Nearly there. Take a quick look.'][step]
-  const next = () => (step < 3 ? setStep(step + 1) : go?.(lost ? 'working' : 'success'))
+  const next = () => {
+    if (step < 3) {
+      setStep(step + 1)
+      return
+    }
+    if (text.trim().length < 3) {
+      setReportError('Add a few words describing the item before submitting.')
+      setStep(0)
+      return
+    }
+    createLocalReport({
+      kind,
+      description: text,
+      category: cat,
+      zone: unsure ? 'Campus-wide' : zone,
+      when,
+      ownerEmail: user?.email ?? 'guest',
+    })
+    go?.(lost ? 'working' : 'cases')
+  }
   const swatches = [['Navy', '#1E3A8A'], ['Black', '#0F172A'], ['Grey', '#94A3B8'], ['Red', '#DC2626'], ['Green', '#16A34A'], ['Yellow', '#F59E0B'], ['White', '#F8FAFC']]
   return (
     <Shell d={d} tab="lost" go={go}>
@@ -172,7 +196,7 @@ export function ReportFlow({ d, kind = 'lost', step0 = 0, go, holdAt }: { d: boo
           <p className="mt-1.5 text-muted">{sub}</p>
           <div className="mt-6 space-y-6">
             {step === 0 && <>
-              <Field area label={lost ? 'Describe your item' : 'Describe what you found'} value={text} onChange={(e: any) => setText(e.target.value)} hint="Brand, colour, size, anything you remember." />
+              <Field area label={lost ? 'Describe your item' : 'Describe what you found'} value={text} onChange={(e: any) => { setText(e.target.value); setReportError('') }} error={reportError} hint="Brand, colour, size, anything you remember." />
               <div className="flex items-center gap-3"><VoiceBtn on={voice} onClick={() => setVoice(!voice)} />{voice && <span className="text-sm text-muted" aria-live="polite">“Navy backpack, yellow keyring…”</span>}</div>
               <Dropzone d={d} drag={dragging} />
               <fieldset><legend className="mb-2 text-sm font-medium text-ink">Category</legend><div className="flex flex-wrap gap-2">{cats.map(([c, I]) => <Chip key={c} active={cat === c} icon={<I size={16} aria-hidden />} onClick={() => setCat(c)}>{c}</Chip>)}</div></fieldset>
@@ -257,9 +281,16 @@ export function AgentItem({ a, status, last }: { a: (typeof agents)[number]; sta
 export function AIWorking({ d, at0 = 0, live, go }: { d: boolean; at0?: number; live?: boolean; go?: Go }) {
   const [at, setAt] = useState(at0)
   useEffect(() => { if (!live || at >= 6) return; const t = setTimeout(() => setAt(at + 1), 1300); return () => clearTimeout(t) }, [at, live])
+  const report = getLocalReport(useParams().id) ?? latestLocalReport('lost')
+  const matchCount = report ? localMatches(report.id).length : 3
   const done = at >= 6
+  const visibleAgents = report
+    ? agents.map((agent, index) => index === 1
+      ? { ...agent, r: `${matchCount} possible match${matchCount === 1 ? '' : 'es'} found.` }
+      : agent)
+    : agents
   const list = (
-    <ol aria-live="polite">{agents.map((a, i) => <AgentItem key={a.n} a={a} last={i === 5} status={i < at ? 'done' : i === at ? 'working' : 'waiting'} />)}</ol>
+    <ol aria-live="polite">{visibleAgents.map((a, i) => <AgentItem key={a.n} a={a} last={i === 5} status={i < at ? 'done' : i === at ? 'working' : 'waiting'} />)}</ol>
   )
   return (
     <Shell d={d} tab="lost" go={go}>
@@ -267,9 +298,9 @@ export function AIWorking({ d, at0 = 0, live, go }: { d: boolean; at0?: number; 
         <Page d={d} w={960}>
           <div className={cx('relative grid gap-8', d && 'grid-cols-[1.2fr_1fr] items-start')}>
             <div>
-              <Badge tone="info" icon={<Sparkles size={14} />}>Case TB-4821-QX</Badge>
-              <h1 className={cx('mt-3 font-bold text-ink', d ? 'text-4xl' : 'text-[28px]')}>{done ? 'Good news. We found something.' : 'Don’t worry, we’re on the case.'}</h1>
-              <p className="mt-2 text-muted">{done ? '3 possible matches are ready for you.' : 'Six little helpers are working through your report. This usually takes under a minute.'}</p>
+              <Badge tone="info" icon={<Sparkles size={14} />}>Case {report?.id ?? 'TB-4821-QX'}</Badge>
+              <h1 className={cx('mt-3 font-bold text-ink', d ? 'text-4xl' : 'text-[28px]')}>{done ? matchCount ? 'We found possible matches.' : 'Search complete.' : 'Don’t worry, we’re on the case.'}</h1>
+              <p className="mt-2 text-muted">{done ? `${matchCount} possible match${matchCount === 1 ? '' : 'es'} are ready for you.` : 'Six little helpers are working through your report. This usually takes under a minute.'}</p>
               <Card className="mt-6 p-5">{list}</Card>
               <Btn full={!d} className="mt-6" disabled={!done} onClick={() => go?.('results')} icon={<ArrowRight size={20} />}>See my matches</Btn>
             </div>
@@ -278,7 +309,7 @@ export function AIWorking({ d, at0 = 0, live, go }: { d: boolean; at0?: number; 
                 <div className="relative mx-auto flex h-44 w-44 items-center justify-center"><span className="glow absolute inset-0 rounded-full bg-indigo2/20" /><span className="absolute inset-4 rounded-full bg-gradient-to-br from-indigo2/30 to-amber/30 blur-xl" /><Search size={72} className="relative text-brand" strokeWidth={1.5} aria-hidden /></div>
                 <p className="mt-4 font-head text-2xl font-bold text-ink">{Math.min(at, 6)} of 6 helpers done</p>
                 <p className="mt-1 text-muted">Comparing your report with 214 found items.</p>
-                <div className="mt-5 flex items-center gap-3 rounded-2xl bg-surface p-3 text-left"><ItemArt className="h-14 w-14 rounded-xl" kind="backpack" /><div><p className="font-semibold text-ink">Navy backpack</p><p className="text-sm text-muted">Library, today around 2 pm</p></div></div>
+                <div className="mt-5 flex items-center gap-3 rounded-2xl bg-surface p-3 text-left"><ItemArt className="h-14 w-14 rounded-xl" kind="backpack" /><div><p className="font-semibold text-ink">{report?.title ?? 'Navy backpack'}</p><p className="text-sm text-muted">{report ? report.zone : 'Library, today around 2 pm'}</p></div></div>
               </div>
             )}
           </div>
@@ -308,22 +339,43 @@ export function MatchCard({ m, d, i = 0, onClick }: { m: (typeof matches)[number
     </button>
   )
 }
+function artKind(category: string): Kind {
+  if (category === 'Phones') return 'phone'
+  if (category === 'Wallets & cards') return 'wallet'
+  if (category === 'Keys') return 'keys'
+  if (category === 'Electronics') return 'headphones'
+  return 'backpack'
+}
 export function ResultsScreen({ d, state0 = 'list', go }: { d: boolean; state0?: 'list' | 'loading' | 'none'; go?: Go }) {
   const [f, setF] = useState('All'), [sort, setSort] = useState('Best match')
-  let list = matches.filter((m) => f === 'All' || (f === 'Strong' ? m.score >= 80 : f === 'Today' ? m.time.startsWith('Today') : m.cat === f))
+  const report = getLocalReport(useParams().id) ?? latestLocalReport('lost')
+  const savedMatches = report ? localMatches(report.id) : []
+  const localCards = savedMatches.map((match, index) => ({
+    id: index + 1,
+    t: match.report.title,
+    cat: match.report.category,
+    score: match.score,
+    time: `Today, ${new Date(match.report.occurredAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`,
+    zone: match.report.zone,
+    kind: artKind(match.report.category),
+    new: true,
+  }))
+  const source = report ? localCards : matches
+  let list = source.filter((m) => f === 'All' || (f === 'Strong' ? m.score >= 80 : f === 'Today' ? m.time.startsWith('Today') : m.cat === f))
   if (sort === 'Newest') list = [...list].sort((a, b) => b.id - a.id)
-  const state = state0
+  const state = report && state0 === 'list' ? (localCards.length ? 'list' : 'none') : state0
+  const resultTitle = report ? `${localCards.length} possible match${localCards.length === 1 ? '' : 'es'}` : '3 possible matches'
   return (
     <Shell d={d} tab="lost" go={go}>
       <Page d={d}>
         <div className={cx('flex gap-3', d ? 'items-end justify-between' : 'flex-col')}>
-          <div><h1 className={cx('font-bold text-ink', d ? 'text-4xl' : 'text-[28px]')}>{state === 'list' ? '3 possible matches' : state === 'loading' ? 'Looking through found items…' : 'No match yet'}</h1>
+          <div><h1 className={cx('font-bold text-ink', d ? 'text-4xl' : 'text-[28px]')}>{state === 'list' ? resultTitle : state === 'loading' ? 'Looking through found items…' : 'No match yet'}</h1>
             <p className="mt-1 text-muted">{state === 'list' ? 'Ranked by how well they fit your report.' : state === 'loading' ? 'Our Matching Agent is comparing photos and details.' : 'Nothing has been handed in that fits. It’s early days.'}</p></div>
           {state === 'list' && <label className="flex items-center gap-2 text-sm font-medium text-ink">Sort by<span className="relative"><select value={sort} onChange={(e) => setSort(e.target.value)} className="min-h-[44px] cursor-pointer appearance-none rounded-xl border border-line bg-surface py-2 pl-4 pr-10 text-ink">{['Best match', 'Newest', 'Closest'].map((o) => <option key={o}>{o}</option>)}</select><ChevronDown size={18} className="pointer-events-none absolute right-3 top-3.5 text-muted" aria-hidden /></span></label>}
         </div>
         {state === 'list' && <div className="mt-5 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filters">{['All', 'Strong', 'Today', 'Bags'].map((c) => <Chip key={c} active={f === c} onClick={() => setF(c)}>{c === 'Strong' ? 'Strong match (80+)' : c}</Chip>)}</div>}
         <div className={cx('mt-6 grid gap-4', d && 'grid-cols-3 gap-6')} aria-busy={state === 'loading'}>
-          {state === 'list' && list.map((m, i) => <MatchCard key={m.id + sort + f} m={m} d={d} i={i} onClick={() => go?.('detail')} />)}
+          {state === 'list' && list.map((m, i) => <MatchCard key={m.id + sort + f} m={m} d={d} i={i} onClick={() => go?.(`detail:${report?.id ?? 'TB-4821-QX'}`)} />)}
           {state === 'loading' && [0, 1, 2].map((i) => (
             <div key={i} className={cx('rounded-2xl border border-line bg-surface p-4', d ? 'space-y-4' : 'flex gap-4')} aria-hidden>
               <Skel className={d ? 'h-44 w-full rounded-xl' : 'h-24 w-24 shrink-0 rounded-xl'} />

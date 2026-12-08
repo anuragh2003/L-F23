@@ -3,8 +3,10 @@ import {
   AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Bell, Check, CheckCircle2, ChevronDown, Clock, Download, Eye, FileText, Flag, Handshake, LayoutDashboard, ListChecks, Lock, LogIn, Mail,
   MapPin, MessageCircleQuestion, Palette, PartyPopper, Search, Settings, ShieldCheck, ShieldAlert, Sparkles, Ticket, User, Wallet, WifiOff, X, XCircle, Send, Flame, Users, ScrollText, Radar, Backpack, Smartphone, KeyRound,
 } from 'lucide-react'
-import { Alert, Badge, Btn, Card, CampusMap, CaseTimeline, EmptyCard, Field, Illo, ItemArt, Logo, QR, Ring, ScoreBar, cx, useCount, Blobs, type Go, type Tone } from './ui'
+import { Alert, Badge, Btn, Card, CampusMap, CaseTimeline, EmptyCard, Field, Illo, ItemArt, Logo, QR, Ring, ScoreBar, cx, useCount, Blobs, type Go, type Kind, type Tone } from './ui'
 import { Page, Shell } from './screens1'
+import { useAuth } from './app/AuthProvider'
+import { localMatches, localReportsForOwner } from './app/mockStore'
 
 /* ---------- 6. Match detail ---------- */
 export function DetailScreen({ d, go, open0 = true }: { d: boolean; go?: Go; open0?: boolean }) {
@@ -137,23 +139,40 @@ export function PickupScreen({ d, go }: { d: boolean; go?: Go }) {
 }
 
 /* ---------- 9. My cases ---------- */
-const cases = [
-  { id: 'TB-4821-QX', t: 'Navy backpack', kind: 'backpack' as const, at: 3, tone: 'success' as Tone, s: 'Ready for pickup', note: 'Library desk, until 5 pm' },
-  { id: 'TB-4733-MR', t: 'iPhone 14, blue case', kind: 'phone' as const, at: 1, tone: 'info' as Tone, s: 'Matched', note: '2 matches waiting for you' },
-  { id: 'TB-4690-LK', t: 'Brown wallet', kind: 'wallet' as const, at: 4, tone: 'success' as Tone, s: 'Recovered', note: 'Picked up 12 Mar' },
-  { id: 'TB-4802-ZB', t: 'Car keys', kind: 'keys' as const, at: 0, tone: 'neutral' as Tone, s: 'Reported', note: 'Still searching, no match yet' },
-]
 export function CasesScreen({ d, go, empty }: { d: boolean; go?: Go; empty?: boolean }) {
+  const { user } = useAuth()
+  const reports = localReportsForOwner(user?.email)
+  const cases = reports.map((report) => {
+    const hasMatches = localMatches(report.id).length > 0
+    const kind: Kind = report.category === 'Phones' ? 'phone'
+      : report.category === 'Wallets & cards' ? 'wallet'
+        : report.category === 'Keys' ? 'keys'
+          : report.category === 'Electronics' ? 'headphones'
+            : 'backpack'
+    return {
+      id: report.id,
+      t: report.title,
+      kind,
+      at: hasMatches ? 1 : 0,
+      tone: hasMatches ? 'info' as const : 'neutral' as const,
+      s: hasMatches ? 'Possible match' : 'Reported',
+      note: hasMatches
+        ? report.kind === 'lost' ? 'A found item may match your report.' : 'A lost-item report may match this item.'
+        : `Searching campus reports for ${report.category.toLowerCase()}.`,
+      canViewMatches: report.kind === 'lost' && hasMatches,
+    }
+  })
+  const isEmpty = empty ?? cases.length === 0
   return (
     <Shell d={d} tab="cases" go={go}>
       <Page d={d} w={860}>
-        <h1 className={cx('font-bold text-ink', d ? 'text-4xl' : 'text-[28px]')}>My cases</h1><p className="mt-1 text-muted">{empty ? 'Nothing here yet.' : 'We’ll keep these updated for you.'}</p>
-        {empty ? <div className="mt-6"><EmptyCard illo="backpack" title="No cases yet. Long may it last." text="If you lose or find something, start a report and we’ll track it here." action={<Btn onClick={() => go?.('lost')}>Report something lost</Btn>} secondary={<Btn variant="secondary" onClick={() => go?.('found')}>I found something</Btn>} /></div> :
+        <h1 className={cx('font-bold text-ink', d ? 'text-4xl' : 'text-[28px]')}>My cases</h1><p className="mt-1 text-muted">{isEmpty ? 'Nothing here yet.' : 'We’ll keep these updated for you.'}</p>
+        {isEmpty ? <div className="mt-6"><EmptyCard illo="backpack" title="No cases yet. Long may it last." text="If you lose or find something, start a report and we’ll track it here." action={<Btn onClick={() => go?.('lost')}>Report something lost</Btn>} secondary={<Btn variant="secondary" onClick={() => go?.('found')}>I found something</Btn>} /></div> :
           <div className="mt-6 space-y-4">{cases.map((c, i) => (
             <Card key={c.id} className="rise p-5" style={{ ['--d' as any]: `${i * 0.08}s` } as any}>
               <div className="flex items-center gap-4"><ItemArt kind={c.kind} className="h-14 w-14 shrink-0 rounded-xl" /><div className="min-w-0 flex-1"><h2 className="truncate font-head text-lg font-semibold text-ink">{c.t}</h2><p className="font-mono text-sm text-muted">{c.id}</p></div><Badge tone={c.tone}>{c.s}</Badge></div>
               <div className="mt-5"><CaseTimeline at={c.at} /></div>
-              <div className="mt-4 flex items-center justify-between gap-3 text-sm"><p className="text-muted">{c.note}</p>{c.at === 3 && <Btn variant="secondary" className="min-h-[44px]" onClick={() => go?.('pickup')}>Open pass</Btn>}{c.at === 1 && <Btn variant="secondary" className="min-h-[44px]" onClick={() => go?.('results')}>View matches</Btn>}</div>
+              <div className="mt-4 flex items-center justify-between gap-3 text-sm"><p className="text-muted">{c.note}</p>{c.canViewMatches && <Btn variant="secondary" className="min-h-[44px]" onClick={() => go?.(`results:${c.id}`)}>View matches</Btn>}</div>
             </Card>))}</div>}
       </Page>
     </Shell>
@@ -245,24 +264,42 @@ export function AdminScreen({ d, drawer0 }: { d: boolean; drawer0?: boolean }) {
 /* ---------- 11. Auth ---------- */
 export function AuthScreen({ d, mode0 = 'login', state0 = 'idle', go }: { d: boolean; mode0?: 'login' | 'signup'; state0?: 'idle' | 'error' | 'success'; go?: Go }) {
   const [mode, setMode] = useState(mode0), [state, setState] = useState(state0)
+  const { signIn, signUp } = useAuth()
+  const [name, setName] = useState('')
   const [email, setEmail] = useState(state0 === 'error' ? 'mia@gmail.com' : state0 === 'success' ? 'mia@campus.edu' : ''), [pw, setPw] = useState(state0 === 'error' ? 'abc' : '')
+  const [formError, setFormError] = useState('')
   const bad = state === 'error'
   const emailErr = bad && !/@.+\.(edu|ac\.[a-z]+)$/i.test(email) ? 'That doesn’t look like a school email. Try name@university.edu.' : undefined
   const pwErr = bad && pw.length < 8 ? 'Your password needs at least 8 characters.' : undefined
-  const submit = (e: any) => { e.preventDefault(); const ok = /@.+\.(edu|ac\.[a-z]+)$/i.test(email) && pw.length >= 8; if (!ok) return setState('error'); setState('success'); setTimeout(() => go?.('home'), 1400) }
+  const submit = async (e: any) => {
+    e.preventDefault()
+    setFormError('')
+    const ok = /@.+\.(edu|ac\.[a-z]+)$/i.test(email) && pw.length >= 8 && (mode !== 'signup' || !!name.trim())
+    if (!ok) return setState('error')
+    try {
+      if (mode === 'signup') await signUp(name, email, pw)
+      else await signIn(email, pw)
+      setState('success')
+      go?.('account')
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Unable to sign in. Try again.')
+      setState('error')
+    }
+  }
   const form = (
     <div className="mx-auto w-full max-w-[420px]">
       <Logo /><h1 className={cx('mt-8 font-bold text-ink', d ? 'text-4xl' : 'text-[28px]')}>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
       <p className="mt-1.5 text-muted">{mode === 'login' ? 'Log in to see your cases.' : 'Use your school email so we can keep pickups safe.'}</p>
-      {state === 'success' && <div className="mt-5"><Alert tone="success" title={mode === 'login' ? 'You’re in. Welcome back, Mia.' : 'Almost done. Check your inbox.'}>{mode === 'login' ? 'Taking you home…' : 'We sent a link to confirm your school email.'}</Alert></div>}
+      {state === 'success' && <div className="mt-5"><Alert tone="success" title={mode === 'login' ? 'You’re in. Welcome back.' : 'Your local demo account is ready.'}>{mode === 'login' ? 'Opening your account…' : 'Your account is saved on this device for the mock demo.'}</Alert></div>}
+      {formError && <div className="mt-5"><Alert tone="danger" title="Unable to continue">{formError}</Alert></div>}
       {bad && (emailErr || pwErr) && <div className="mt-5"><Alert tone="danger" title="Let’s fix two small things">Check the highlighted fields below.</Alert></div>}
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
-        {mode === 'signup' && <Field label="Full name" icon={<User size={20} />} placeholder="Mia Rodriguez" autoComplete="name" />}
+        {mode === 'signup' && <Field label="Full name" icon={<User size={20} />} placeholder="Your name" autoComplete="name" value={name} onChange={(e: any) => setName(e.target.value)} />}
         <Field label="School email" icon={<Mail size={20} />} type="email" placeholder="name@university.edu" value={email} onChange={(e: any) => setEmail(e.target.value)} error={emailErr} success={state === 'success' ? 'Looks good' : undefined} hint="We only use this to verify you’re part of campus." />
         <Field label="Password" icon={<Lock size={20} />} type="password" placeholder="At least 8 characters" value={pw} onChange={(e: any) => setPw(e.target.value)} error={pwErr} hint="Use 8 or more characters." />
         <Btn type="submit" full state={state === 'success' ? 'loading' : 'default'} icon={<LogIn size={20} />}>{mode === 'login' ? 'Log in' : 'Create account'}</Btn>
       </form>
-      <p className="mt-5 text-center text-muted">{mode === 'login' ? 'New here?' : 'Already have an account?'} <button className="min-h-[44px] cursor-pointer font-semibold text-brand underline" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setState('idle') }}>{mode === 'login' ? 'Create an account' : 'Log in'}</button></p>
+      <p className="mt-5 text-center text-muted">{mode === 'login' ? 'New here?' : 'Already have an account?'} <button className="min-h-[44px] cursor-pointer font-semibold text-brand underline" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setState('idle'); setFormError('') }}>{mode === 'login' ? 'Create an account' : 'Log in'}</button></p>
     </div>)
   return d ? (
     <div className="grid min-h-[820px] grid-cols-2">
